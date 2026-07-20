@@ -176,6 +176,9 @@
   tbody td{ padding:12px 10px; border-bottom:1px solid rgba(42,47,58,0.5); vertical-align:middle; }
   tbody tr:hover{background:rgba(255,255,255,0.02);}
   tbody tr.checked{ opacity:0.4; }
+  tbody tr.excluded{ opacity:0.35; background:rgba(226,104,91,0.05); }
+  .editable{ cursor:text; }
+  .editable:focus{ outline:1px solid var(--gold-dim); outline-offset:-1px; background:rgba(232,179,76,0.05); }
   tbody tr.checked .cell-name, tbody tr.checked a.profile-link{ text-decoration:line-through; text-decoration-color:var(--text-faint); }
   .row-num{ font-family:var(--mono); color:var(--text-faint); font-size:11.5px; width:34px; }
   .cell-name{font-weight:600; color:var(--text);}
@@ -560,27 +563,63 @@ function renderResultsFromDb(){
 
   let rows = list.map((inf, i) => {
     const tier = reachTier(inf.followers_numeric);
-    return `<tr class="${inf.checked ? 'checked' : ''}" data-url="${escapeHtml(inf.url)}">
+    const excluded = inf.excludeFromExport;
+    return `<tr class="${inf.checked ? 'checked' : ''} ${excluded ? 'excluded' : ''}" data-url="${escapeHtml(inf.url)}">
       <td class="check-toggle"><input type="checkbox" class="row-check" data-url="${escapeHtml(inf.url)}" ${inf.checked ? 'checked' : ''}></td>
       <td class="row-num">${String(i+1).padStart(2,'0')}</td>
-      <td class="cell-name">${escapeHtml(inf.first_name || '—')}</td>
-      <td class="cell-email">${escapeHtml(inf.email || '—')}</td>
-      <td><span class="cell-platform"><span class="platform-dot ${platformDotClass(inf.platform)}"></span>${escapeHtml(inf.platform||'—')}</span></td>
-      <td>${escapeHtml(inf.region||'—')}</td>
-      <td>${escapeHtml(inf.followers||'—')}</td>
+      <td class="cell-name editable" contenteditable="true" data-url="${escapeHtml(inf.url)}" data-field="first_name">${escapeHtml(inf.first_name || '')}</td>
+      <td class="cell-email editable" contenteditable="true" data-url="${escapeHtml(inf.url)}" data-field="email">${escapeHtml(inf.email || '')}</td>
+      <td class="editable" contenteditable="true" data-url="${escapeHtml(inf.url)}" data-field="platform"><span class="cell-platform"><span class="platform-dot ${platformDotClass(inf.platform)}"></span>${escapeHtml(inf.platform||'')}</span></td>
+      <td class="editable" contenteditable="true" data-url="${escapeHtml(inf.url)}" data-field="region">${escapeHtml(inf.region||'')}</td>
+      <td class="editable" contenteditable="true" data-url="${escapeHtml(inf.url)}" data-field="followers">${escapeHtml(inf.followers||'')}</td>
       <td><span class="tier ${tier.cls}">${tier.label}</span></td>
-      <td><a class="profile-link" href="${escapeHtml(inf.url)}" target="_blank" rel="noopener">${escapeHtml(inf.url||'')}</a></td>
+      <td class="editable" contenteditable="true" data-url="${escapeHtml(inf.url)}" data-field="url">${escapeHtml(inf.url||'')}</td>
+      <td><button class="btn btn-ghost btn-small toggle-export" data-url="${escapeHtml(inf.url)}">${excluded ? '+ Add back' : '✕ Remove'}</button></td>
     </tr>`;
   }).join('');
 
   resultsBody.innerHTML = `<table>
-    <thead><tr><th>✓</th><th></th><th>First name</th><th>Email</th><th>Platform</th><th>Region</th><th>Followers</th><th>Reach tier</th><th>Profile URL</th></tr></thead>
+    <thead><tr><th>✓</th><th></th><th>First name</th><th>Email</th><th>Platform</th><th>Region</th><th>Followers</th><th>Reach tier</th><th>Profile URL</th><th>Export</th></tr></thead>
     <tbody>${rows}</tbody>
   </table>`;
 
   resultsBody.querySelectorAll('.row-check').forEach(cb => {
     cb.addEventListener('change', () => toggleChecked(cb.dataset.url, cb.checked));
   });
+  resultsBody.querySelectorAll('.toggle-export').forEach(btn => {
+    btn.addEventListener('click', () => toggleExportInclude(btn.dataset.url));
+  });
+  resultsBody.querySelectorAll('.editable').forEach(cell => {
+    cell.addEventListener('blur', () => editCellField(cell.dataset.url, cell.dataset.field, cell.textContent.trim()));
+  });
+}
+
+function editCellField(url, field, value){
+  const db = loadDb();
+  const key = url.toLowerCase();
+  if(!db[key]) return;
+  if(field === 'followers'){
+    db[key].followers = value;
+    const digits = value.replace(/[^0-9.kKmM]/g, '');
+    let num = parseFloat(digits);
+    if(!isNaN(num)){
+      if(/[kK]/.test(digits)) num *= 1000;
+      if(/[mM]/.test(digits)) num *= 1000000;
+      db[key].followers_numeric = Math.round(num);
+    }
+  } else {
+    db[key][field] = value;
+  }
+  saveDb(db);
+}
+
+function toggleExportInclude(url){
+  const db = loadDb();
+  const key = url.toLowerCase();
+  if(!db[key]) return;
+  db[key].excludeFromExport = !db[key].excludeFromExport;
+  saveDb(db);
+  renderResultsFromDb();
 }
 
 function toggleChecked(url, checked){
@@ -812,7 +851,7 @@ searchBtn.addEventListener('click', runSearch);
 
 exportBtn.addEventListener('click', () => {
   const db = loadDb();
-  const list = currentResultUrls.map(u => db[u]).filter(Boolean);
+  const list = currentResultUrls.map(u => db[u]).filter(Boolean).filter(inf => !inf.excludeFromExport);
   if(list.length === 0) return;
 
   const rows = list.map(inf => {
