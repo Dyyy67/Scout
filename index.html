@@ -567,19 +567,21 @@ function renderResultsFromDb(){
     return `<tr class="${inf.checked ? 'checked' : ''} ${excluded ? 'excluded' : ''}" data-url="${escapeHtml(inf.url)}">
       <td class="check-toggle"><input type="checkbox" class="row-check" data-url="${escapeHtml(inf.url)}" ${inf.checked ? 'checked' : ''}></td>
       <td class="row-num">${String(i+1).padStart(2,'0')}</td>
+      <td class="cell-name editable" contenteditable="true" data-url="${escapeHtml(inf.url)}" data-field="handle">${escapeHtml(inf.handle || '')}</td>
       <td class="cell-name editable" contenteditable="true" data-url="${escapeHtml(inf.url)}" data-field="first_name">${escapeHtml(inf.first_name || '')}</td>
       <td class="cell-email editable" contenteditable="true" data-url="${escapeHtml(inf.url)}" data-field="email">${escapeHtml(inf.email || '')}</td>
       <td class="editable" contenteditable="true" data-url="${escapeHtml(inf.url)}" data-field="platform"><span class="cell-platform"><span class="platform-dot ${platformDotClass(inf.platform)}"></span>${escapeHtml(inf.platform||'')}</span></td>
       <td class="editable" contenteditable="true" data-url="${escapeHtml(inf.url)}" data-field="region">${escapeHtml(inf.region||'')}</td>
       <td class="editable" contenteditable="true" data-url="${escapeHtml(inf.url)}" data-field="followers">${escapeHtml(inf.followers||'')}</td>
       <td><span class="tier ${tier.cls}">${tier.label}</span></td>
+      <td class="editable" contenteditable="true" data-url="${escapeHtml(inf.url)}" data-field="avg_views" style="min-width:70px;">${escapeHtml(inf.avg_views || '')}</td>
       <td class="editable" contenteditable="true" data-url="${escapeHtml(inf.url)}" data-field="url">${escapeHtml(inf.url||'')}</td>
       <td><button class="btn btn-ghost btn-small toggle-export" data-url="${escapeHtml(inf.url)}">${excluded ? '+ Add back' : '✕ Remove'}</button></td>
     </tr>`;
   }).join('');
 
   resultsBody.innerHTML = `<table>
-    <thead><tr><th>✓</th><th></th><th>First name</th><th>Email</th><th>Platform</th><th>Region</th><th>Followers</th><th>Reach tier</th><th>Profile URL</th><th>Export</th></tr></thead>
+    <thead><tr><th>✓</th><th></th><th>Handle</th><th>First name</th><th>Email</th><th>Platform</th><th>Region</th><th>Followers</th><th>Reach tier</th><th>Avg views</th><th>Profile URL</th><th>Export</th></tr></thead>
     <tbody>${rows}</tbody>
   </table>`;
 
@@ -650,18 +652,20 @@ function renderSavedList(){
     const tier = reachTier(inf.followers_numeric);
     return `<tr class="${inf.checked ? 'checked' : ''}">
       <td class="check-toggle"><input type="checkbox" class="saved-check" data-url="${escapeHtml(inf.url)}" ${inf.checked ? 'checked' : ''}></td>
+      <td class="cell-name">${escapeHtml(inf.handle || '—')}</td>
       <td class="cell-name">${escapeHtml(inf.first_name || '—')}</td>
       <td class="cell-email">${escapeHtml(inf.email || '—')}</td>
       <td><span class="cell-platform"><span class="platform-dot ${platformDotClass(inf.platform)}"></span>${escapeHtml(inf.platform||'—')}</span></td>
       <td>${escapeHtml(inf.region||'—')}</td>
       <td>${escapeHtml(inf.followers||'—')}</td>
       <td><span class="tier ${tier.cls}">${tier.label}</span></td>
+      <td>${escapeHtml(inf.avg_views || '—')}</td>
       <td><a class="profile-link" href="${escapeHtml(inf.url)}" target="_blank" rel="noopener">${escapeHtml(inf.url||'')}</a></td>
     </tr>`;
   }).join('');
 
   savedList.innerHTML = `<table>
-    <thead><tr><th>✓</th><th>First name</th><th>Email</th><th>Platform</th><th>Region</th><th>Followers</th><th>Reach tier</th><th>Profile URL</th></tr></thead>
+    <thead><tr><th>✓</th><th>Handle</th><th>First name</th><th>Email</th><th>Platform</th><th>Region</th><th>Followers</th><th>Reach tier</th><th>Avg views</th><th>Profile URL</th></tr></thead>
     <tbody>${rows}</tbody>
   </table>`;
 
@@ -709,6 +713,7 @@ Return ONLY a raw JSON array (no markdown fences, no commentary) of objects, eac
 [
   {
     "url": "direct profile URL",
+    "handle": "their @handle/username exactly as shown",
     "region": "city/state or country as found",
     "platform": "Instagram" | "TikTok" | "YouTube",
     "followers": "human readable follower count as found, e.g. '42K'",
@@ -807,9 +812,9 @@ async function runSearch(){
     valid.forEach(inf => {
       const key = inf.url.trim().toLowerCase();
       db[key] = {
-        url: inf.url.trim(), region: inf.region || '', platform: inf.platform || '',
+        url: inf.url.trim(), handle: inf.handle || '', region: inf.region || '', platform: inf.platform || '',
         followers: inf.followers || '', followers_numeric: Number(inf.followers_numeric) || 0,
-        first_name: inf.first_name || '', email: inf.email || '', checked: false, foundDate: nowIso
+        first_name: inf.first_name || '', email: inf.email || '', avg_views: '', checked: false, foundDate: nowIso
       };
     });
     saveDb(db);
@@ -857,13 +862,14 @@ exportBtn.addEventListener('click', () => {
   const rows = list.map(inf => {
     const tier = reachTier(inf.followers_numeric);
     return {
-      'First Name': inf.first_name || '', 'Email': inf.email || '', 'Platform': inf.platform || '',
-      'Region': inf.region || '', 'Followers': inf.followers || '', 'Reach Tier': tier.label, 'Profile URL': inf.url || ''
+      'Handle': inf.handle || '', 'First Name': inf.first_name || '', 'Email': inf.email || '', 'Platform': inf.platform || '',
+      'Region': inf.region || '', 'Followers': inf.followers || '', 'Reach Tier': tier.label,
+      'Average Views': inf.avg_views || '', 'Profile URL': inf.url || ''
     };
   });
 
   const ws = XLSX.utils.json_to_sheet(rows);
-  ws['!cols'] = [{wch:16},{wch:26},{wch:12},{wch:20},{wch:12},{wch:16},{wch:50}];
+  ws['!cols'] = [{wch:18},{wch:16},{wch:26},{wch:12},{wch:20},{wch:12},{wch:16},{wch:14},{wch:50}];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Influencers');
   const dateStr = new Date().toISOString().slice(0,10);
