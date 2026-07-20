@@ -577,7 +577,7 @@ function renderResultsFromDb(){
       <td class="editable" contenteditable="true" data-url="${escapeHtml(inf.url)}" data-field="followers">${escapeHtml(inf.followers||'')}</td>
       <td><span class="tier ${tier.cls}">${tier.label}</span></td>
       <td class="editable" contenteditable="true" data-url="${escapeHtml(inf.url)}" data-field="avg_views" style="min-width:70px;">${escapeHtml(inf.avg_views || '')}</td>
-      <td class="editable" contenteditable="true" data-url="${escapeHtml(inf.url)}" data-field="url">${escapeHtml(inf.url||'')}</td>
+      <td><a class="profile-link" href="${escapeHtml(inf.url)}" target="_blank" rel="noopener">${escapeHtml(inf.url||'')}</a></td>
       <td><button class="btn btn-ghost btn-small toggle-export" data-url="${escapeHtml(inf.url)}">${excluded ? '+ Add back' : '✕ Remove'}</button></td>
     </tr>`;
   }).join('');
