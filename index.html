@@ -178,7 +178,7 @@
   tbody tr:hover{background:rgba(255,255,255,0.02);}
   tbody tr.checked{ opacity:0.4; }
   tbody tr.excluded{ opacity:0.35; background:rgba(226,104,91,0.05); }
-  .editable{ cursor:text; }
+  .editable{ cursor:text; white-space:nowrap; word-break:normal; overflow-wrap:normal; }
   .editable:focus{ outline:1px solid var(--gold-dim); outline-offset:-1px; background:rgba(232,179,76,0.05); }
   tbody tr.checked .cell-name, tbody tr.checked a.profile-link{ text-decoration:line-through; text-decoration-color:var(--text-faint); }
   .row-num{ font-family:var(--mono); color:var(--text-faint); font-size:11.5px; width:34px; }
@@ -795,20 +795,38 @@ async function runSearch(){
   setLoading(true);
 
   try{
-    const raw = await searchWithRotation(niche, platform, region, excludedList, 50);
+    const MIN_TARGET = 25;
+    let raw = await searchWithRotation(niche, platform, region, excludedList, 80);
 
     let skippedNoEmail = 0, skippedRange = 0, skippedDuplicate = 0, skippedNoUrl = 0;
     const valid = [];
-    for(const inf of raw){
-      if(!inf.url){ skippedNoUrl++; continue; }
-      if(!inf.email || !inf.email.includes('@')){ skippedNoEmail++; continue; }
-      const key = inf.url.trim().toLowerCase();
-      if(globalExcluded.has(key)){ skippedDuplicate++; continue; }
-      const f = Number(inf.followers_numeric);
-      if(isNaN(f) || f < 10000 || f > 100000){ skippedRange++; continue; }
-      globalExcluded.add(key);
-      valid.push(inf);
+    const seenThisSearch = new Set();
+    function processBatch(batch){
+      for(const inf of batch){
+        if(!inf.url){ skippedNoUrl++; continue; }
+        if(!inf.email || !inf.email.includes('@')){ skippedNoEmail++; continue; }
+        const key = inf.url.trim().toLowerCase();
+        if(globalExcluded.has(key) || seenThisSearch.has(key)){ skippedDuplicate++; continue; }
+        const f = Number(inf.followers_numeric);
+        if(isNaN(f) || f < 10000 || f > 100000){ skippedRange++; continue; }
+        seenThisSearch.add(key);
+        valid.push(inf);
+      }
     }
+    processBatch(raw);
+
+    // one bounded follow-up call if the first pass came in low — not an open-ended loop
+    if(valid.length < MIN_TARGET){
+      setProgress(`First pass found ${valid.length} — running one more pass for additional matches…`);
+      const moreExcluded = [...globalExcluded, ...seenThisSearch].slice(-400);
+      try{
+        const raw2 = await searchWithRotation(niche, platform, region, moreExcluded, 80);
+        raw = raw.concat(raw2);
+        processBatch(raw2);
+      }catch(e){ /* keep whatever the first pass found */ }
+    }
+
+    valid.forEach(inf => globalExcluded.add(inf.url.trim().toLowerCase()));
 
     const nowIso = new Date().toISOString();
     valid.forEach(inf => {
@@ -829,8 +847,8 @@ async function runSearch(){
     const requested = 50;
     const shortfall = requested - valid.length;
     summaryBox.innerHTML = `<div class="summary-box">
-      <div class="line"><span>Requested</span><b>${requested}</b></div>
-      <div class="line"><span>Returned by the model</span><b>${raw.length}</b></div>
+      <div class="line"><span>Target</span><b>${requested}</b></div>
+      <div class="line"><span>Returned by the model (across passes run)</span><b>${raw.length}</b></div>
       <div class="line"><span>Passed validation (real email + 10K–100K + not a repeat)</span><b>${valid.length}</b></div>
       ${skippedNoEmail ? `<div class="line"><span>Skipped — no public email found</span><b class="warn">${skippedNoEmail}</b></div>` : ''}
       ${skippedRange ? `<div class="line"><span>Skipped — outside 10K–100K</span><b class="warn">${skippedRange}</b></div>` : ''}
