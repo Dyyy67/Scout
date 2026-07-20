@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scout — Influencer Discovery</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg: #0E1013;
+    --surface: #16191F;
+    --surface-2: #1D2129;
+    --border: #2A2F3A;
+    --gold: #E8B34C;
+    --gold-dim: #8A6B2E;
+    --blue: #6C9BFF;
+    --text: #F2F1EC;
+    --text-muted: #9099A8;
+    --text-faint: #5C6472;
+    --danger: #E2685B;
+    --good: #6FBF8B;
+    --radius: 10px;
+    --mono: 'JetBrains Mono', monospace;
+    --display: 'Space Grotesk', sans-serif;
+    --body: 'Inter', sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:
+      radial-gradient(ellipse 900px 500px at 15% -10%, rgba(232,179,76,0.07), transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family:var(--body);
+    min-height:100vh;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:40px 28px 80px;}
+
+  header{
+    display:flex; align-items:flex-end; justify-content:space-between; gap:24px;
+    margin-bottom:36px; padding-bottom:24px; border-bottom:1px solid var(--border);
+  }
+  .brand{display:flex;align-items:center;gap:14px;}
+  .brand-mark{
+    width:40px;height:40px;border-radius:50%;
+    background: conic-gradient(from 220deg, var(--gold), #3a3320 60%, var(--gold-dim) 100%);
+    position:relative; flex-shrink:0;
+    box-shadow: 0 0 0 1px var(--border), 0 0 24px rgba(232,179,76,0.25);
+  }
+  .brand-mark::after{ content:""; position:absolute; inset:9px; border-radius:50%; background:var(--bg); box-shadow: inset 0 0 8px rgba(0,0,0,0.6); }
+  .brand h1{ font-family:var(--display); font-size:22px; font-weight:700; margin:0; letter-spacing:-0.02em; }
+  .brand p{ margin:2px 0 0; font-size:12.5px; color:var(--text-muted); font-family:var(--mono); letter-spacing:0.02em; }
+  .status-pill{
+    font-family:var(--mono); font-size:11.5px; color:var(--text-muted);
+    background:var(--surface); border:1px solid var(--border); padding:7px 12px; border-radius:100px;
+    display:flex; align-items:center; gap:8px; white-space:nowrap;
+  }
+  .status-pill .dot{width:6px;height:6px;border-radius:50%;background:var(--text-faint);}
+  .status-pill.ready .dot{background:var(--good); box-shadow:0 0 6px var(--good);}
+
+  .panel{ background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:24px; margin-bottom:24px; }
+  .panel-label{
+    font-family:var(--mono); font-size:11px; letter-spacing:0.08em; text-transform:uppercase;
+    color:var(--gold); margin:0 0 16px; display:flex; align-items:center; gap:8px;
+  }
+  .panel-label::before{ content:""; width:14px;height:1px; background:var(--gold-dim); }
+  .panel-label.clickable{cursor:pointer; user-select:none;}
+  .panel-label .chevron{margin-left:auto; font-size:10px; transition:transform 0.15s; color:var(--text-faint);}
+  .panel-label.collapsed .chevron{transform:rotate(-90deg);}
+
+  .grid{ display:grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap:16px; }
+  @media (max-width:860px){ .grid{grid-template-columns:1fr 1fr;} }
+
+  .field label{ display:block; font-size:12px; color:var(--text-muted); margin-bottom:6px; font-weight:500; }
+  .field .hint{ font-size:11px; color:var(--text-faint); margin-top:6px; line-height:1.5; }
+  input[type=text], input[type=password], select{
+    width:100%; background:var(--surface-2); border:1px solid var(--border); color:var(--text);
+    padding:10px 12px; border-radius:7px; font-size:13.5px; font-family:var(--body); outline:none;
+    transition:border-color 0.15s;
+  }
+  input:focus, select:focus{border-color:var(--gold-dim);}
+  input::placeholder{color:var(--text-faint);}
+  select{ appearance:none; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%239099A8'/%3E%3C/svg%3E"); background-repeat:no-repeat; background-position:right 12px center; padding-right:30px; }
+
+  .range-lock{
+    display:flex; align-items:center; gap:8px; background:var(--surface-2); border:1px solid var(--border);
+    padding:10px 12px; border-radius:7px; font-family:var(--mono); font-size:13px; color:var(--text-muted);
+  }
+
+  .divider-row{
+    display:flex; align-items:flex-start; justify-content:space-between; margin-top:20px; padding-top:18px;
+    border-top:1px solid var(--border); gap:20px; flex-wrap:wrap;
+  }
+  .key-field{flex:1; min-width:320px;}
+
+  .key-row{ display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+  .key-select{flex:1;}
+  .key-status-badge{
+    font-family:var(--mono); font-size:10.5px; padding:3px 8px; border-radius:100px;
+    border:1px solid var(--border); color:var(--text-muted); white-space:nowrap;
+  }
+  .key-status-badge.ok{color:var(--good); border-color:rgba(111,191,139,0.4);}
+  .key-status-badge.cooldown{color:var(--danger); border-color:rgba(226,104,91,0.4);}
+  .icon-btn{
+    background:transparent; border:1px solid var(--border); color:var(--text-faint);
+    width:32px; height:32px; border-radius:7px; cursor:pointer; font-size:15px;
+    display:flex; align-items:center; justify-content:center; flex-shrink:0;
+    transition:color 0.15s, border-color 0.15s;
+  }
+  .icon-btn:hover{color:var(--danger); border-color:rgba(226,104,91,0.4);}
+  .add-key-row{ display:flex; gap:8px; margin-top:10px; }
+  .add-key-row input{flex:1;}
+
+  .btn{
+    font-family:var(--body); font-weight:600; font-size:13.5px; padding:11px 20px; border-radius:7px;
+    border:none; cursor:pointer; display:inline-flex; align-items:center; gap:8px;
+    transition:transform 0.1s, opacity 0.15s;
+  }
+  .btn:active{transform:scale(0.98);}
+  .btn:disabled{opacity:0.5; cursor:not-allowed;}
+  .btn-primary{background:var(--gold); color:#1A1200;}
+  .btn-primary:hover:not(:disabled){background:#f0c268;}
+  .btn-ghost{background:transparent; color:var(--text-muted); border:1px solid var(--border);}
+  .btn-ghost:hover:not(:disabled){color:var(--text); border-color:var(--text-faint);}
+  .btn-export{background:var(--blue); color:#0C1220;}
+  .btn-export:hover:not(:disabled){background:#8bb0ff;}
+  .btn-small{padding:6px 12px; font-size:12px;}
+
+  .spinner{
+    width:14px;height:14px;border-radius:50%; border:2px solid rgba(0,0,0,0.25);
+    border-top-color:#1A1200; animation:spin 0.7s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+
+  .disclaimer{
+    font-size:12px; color:var(--text-faint); line-height:1.6; margin-top:14px; padding:12px 14px;
+    background:var(--surface-2); border-left:2px solid var(--gold-dim); border-radius:4px;
+  }
+  .disclaimer strong{color:var(--text-muted);}
+
+  .summary-box{
+    font-size:12.5px; line-height:1.7; margin-top:14px; padding:14px 16px;
+    background:var(--surface-2); border-left:2px solid var(--blue); border-radius:4px;
+    font-family:var(--mono); color:var(--text-muted);
+  }
+  .summary-box .line{ display:flex; justify-content:space-between; gap:12px; }
+  .summary-box .line b{ color:var(--text); font-weight:600; }
+  .summary-box .warn{ color:#F0C268; }
+
+  .loading-overlay{ display:none; flex-direction:column; align-items:center; justify-content:center; padding:56px 20px; gap:18px; }
+  .loading-overlay.active{display:flex;}
+  .radar{ position:relative; width:64px; height:64px; }
+  .radar-ring{ position:absolute; inset:0; border-radius:50%; border:1.5px solid rgba(232,179,76,0.25); }
+  .radar-ring.r2{inset:10px; animation:pulse 2s ease-out infinite;}
+  .radar-ring.r3{inset:20px; animation:pulse 2s ease-out infinite 0.6s;}
+  @keyframes pulse{ 0%{ transform:scale(0.6); opacity:0.9; border-color:var(--gold); } 100%{ transform:scale(1.8); opacity:0; border-color:var(--gold); } }
+  .radar-sweep{ position:absolute; inset:0; border-radius:50%; background: conic-gradient(from 0deg, rgba(232,179,76,0.55), transparent 35%); animation: spin 1.4s linear infinite; }
+  .radar-dot{ position:absolute; top:50%; left:50%; width:6px; height:6px; margin:-3px; border-radius:50%; background:var(--gold); box-shadow:0 0 10px var(--gold); }
+  .loading-text{ font-family:var(--mono); font-size:13px; color:var(--text-muted); text-align:center; }
+  .loading-progress{ font-family:var(--mono); font-size:11px; color:var(--gold); letter-spacing:0.03em; }
+
+  .results-header{ display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; flex-wrap:wrap; gap:12px; }
+  .results-title{ font-family:var(--display); font-size:17px; font-weight:600; display:flex; align-items:center; gap:10px; }
+  .count-badge{
+    font-family:var(--mono); font-size:12px; background:var(--surface-2); border:1px solid var(--border);
+    color:var(--text-muted); padding:3px 9px; border-radius:100px;
+  }
+
+  table{width:100%; border-collapse:collapse; font-size:13px;}
+  thead th{
+    text-align:left; font-family:var(--mono); font-size:10.5px; letter-spacing:0.05em; text-transform:uppercase;
+    color:var(--text-faint); padding:0 10px 10px; border-bottom:1px solid var(--border); font-weight:500;
+  }
+  tbody td{ padding:12px 10px; border-bottom:1px solid rgba(42,47,58,0.5); vertical-align:middle; }
+  tbody tr:hover{background:rgba(255,255,255,0.02);}
+  tbody tr.checked{ opacity:0.4; }
+  tbody tr.checked .cell-name, tbody tr.checked a.profile-link{ text-decoration:line-through; text-decoration-color:var(--text-faint); }
+  .row-num{ font-family:var(--mono); color:var(--text-faint); font-size:11.5px; width:34px; }
+  .cell-name{font-weight:600; color:var(--text);}
+  .cell-email{ font-family:var(--mono); font-size:11.5px; color:var(--text-muted); word-break:break-all; }
+  .cell-platform{ display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--text-muted); }
+  .platform-dot{width:6px;height:6px;border-radius:50%;}
+  .platform-dot.instagram{background:#E1306C;}
+  .platform-dot.tiktok{background:#69C9D0;}
+  .platform-dot.youtube{background:#FF0000;}
+  a.profile-link{ color:var(--blue); text-decoration:none; font-family:var(--mono); font-size:11.5px; word-break:break-all; }
+  a.profile-link:hover{text-decoration:underline;}
+  .tier{ font-family:var(--mono); font-size:11px; padding:3px 8px; border-radius:100px; border:1px solid; white-space:nowrap; }
+  .tier.micro-low{color:#8AB4F8; border-color:#8AB4F866;}
+  .tier.micro-high{color:var(--gold); border-color:var(--gold-dim);}
+
+  .check-toggle{ display:flex; align-items:center; justify-content:center; }
+  .check-toggle input{ width:16px; height:16px; cursor:pointer; accent-color: var(--gold); }
+
+  .empty-state{ text-align:center; padding:60px 20px; color:var(--text-faint); }
+  .empty-state svg{opacity:0.4; margin-bottom:14px;}
+  .empty-state p{font-size:13.5px; max-width:380px; margin:0 auto; line-height:1.6;}
+
+  .error-box{
+    background:rgba(226,104,91,0.08); border:1px solid rgba(226,104,91,0.35); color:#F0A79E;
+    padding:12px 14px; border-radius:7px; font-size:12.5px; margin-bottom:20px; line-height:1.5;
+  }
+
+  .saved-controls{ display:flex; gap:10px; margin-bottom:14px; flex-wrap:wrap; align-items:center; }
+  .saved-controls input[type=text]{ max-width:280px; }
+  .saved-stats{ font-family:var(--mono); font-size:11.5px; color:var(--text-faint); margin-left:auto; }
+  .saved-list{ max-height:420px; overflow-y:auto; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <div>
+        <h1>Scout</h1>
+        <p>Influencer discovery desk · runs locally</p>
+      </div>
+    </div>
+    <div class="status-pill" id="statusPill">
+      <span class="dot"></span>
+      <span id="statusText">No API key set</span>
+    </div>
+  </header>
+
+  <div class="panel">
+    <p class="panel-label">Search parameters</p>
+    <div class="grid">
+      <div class="field">
+        <label for="niche">Niche</label>
+        <input type="text" id="niche" placeholder="e.g. skincare for teens, home fitness, pet grooming">
+        <div class="hint">Be specific — narrower niches return more relevant, less repetitive results.</div>
+      </div>
+      <div class="field">
+        <label for="platform">Platform</label>
+        <select id="platform">
+          <option value="Instagram, TikTok, and YouTube">All platforms</option>
+          <option value="Instagram">Instagram only</option>
+          <option value="TikTok">TikTok only</option>
+          <option value="YouTube">YouTube only</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="region">Region</label>
+        <input type="text" id="region" value="United States" placeholder="e.g. United States, Texas, Los Angeles">
+      </div>
+      <div class="field">
+        <label>Follower range</label>
+        <div class="range-lock">
+          <svg width="12" height="14" viewBox="0 0 12 14" fill="none"><path d="M3 6V4a3 3 0 016 0v2" stroke="#9099A8" stroke-width="1.3"/><rect x="1.5" y="6" width="9" height="7" rx="1.3" stroke="#9099A8" stroke-width="1.3"/></svg>
+          10K – 100K (fixed)
+        </div>
+      </div>
+    </div>
+
+    <div class="divider-row">
+      <div class="field key-field">
+        <label for="keySelect">Gemini API keys <span style="color:var(--text-faint); font-weight:400;">(rotates automatically on quota limits)</span></label>
+        <div class="key-row">
+          <select class="key-select" id="keySelect"></select>
+          <span class="key-status-badge" id="keySelectedBadge">—</span>
+          <button class="icon-btn" id="removeKeyBtn" title="Remove selected key">✕</button>
+        </div>
+        <div class="add-key-row">
+          <input type="password" id="newKeyInput" placeholder="Paste a Gemini API key to add it">
+          <button class="btn btn-ghost btn-small" id="addKeyBtn">+ Add key</button>
+        </div>
+        <div class="hint">Add every key you have. Scout starts with the selected one and automatically tries the next key in the list only if a request hits a quota limit — it won't stop your search.</div>
+      </div>
+      <button class="btn btn-primary" id="searchBtn" style="margin-top:24px;">
+        <span id="searchBtnLabel">Search for 50 influencers</span>
+      </button>
+    </div>
+
+    <div class="disclaimer">
+      <strong>What this pulls, honestly:</strong> profile URL, region, platform, an estimated follower count, a public contact email, a reach tier, and first name. Accounts with no public email are skipped entirely. It does <strong>not</strong> calculate average video views. Each search is a single request (not repeated phases), so results depend on what the model finds in one pass — verify every profile link before using the data.
+    </div>
+
+    <div id="summaryBox"></div>
+  </div>
+
+  <div id="errorBox"></div>
+
+  <div class="panel" id="resultsPanel">
+    <div class="results-header">
+      <div class="results-title">
+        Latest search
+        <span class="count-badge" id="resultsCount">0</span>
+      </div>
+      <button class="btn btn-export" id="exportBtn" disabled>Export to Excel</button>
+    </div>
+
+    <div class="loading-overlay" id="loadingOverlay">
+      <div class="radar">
+        <div class="radar-ring r2"></div>
+        <div class="radar-ring r3"></div>
+        <div class="radar-sweep"></div>
+        <div class="radar-dot"></div>
+      </div>
+      <div class="loading-text" id="loadingText">Scanning profiles…</div>
+      <div class="loading-progress" id="loadingProgress"></div>
+    </div>
+
+    <div id="resultsBody">
+      <div class="empty-state">
+        <svg width="40" height="40" viewBox="0 0 40 40" fill="none"><circle cx="17" cy="17" r="11" stroke="#5C6472" stroke-width="2"/><path d="M25 25L34 34" stroke="#5C6472" stroke-width="2" stroke-linecap="round"/></svg>
+        <p>Set your niche, platform, and region above, then run a search. Results appear here before anything gets exported.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" id="savedPanel">
+    <p class="panel-label clickable" id="savedToggle">Saved influencers <span class="chevron">▾</span></p>
+    <div id="savedContent">
+      <div class="saved-controls">
+        <input type="text" id="savedFilter" placeholder="Filter by name, region, platform…">
+        <button class="btn btn-ghost btn-small" id="clearHistoryBtn">Clear all history</button>
+        <span class="saved-stats" id="savedStats"></span>
+      </div>
+      <div class="saved-list" id="savedList"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const DB_KEY = 'scout_db_v2';
+const OLD_KEY_STORAGE = 'scout_gemini_api_key';
+const KEYS_STORAGE = 'scout_api_keys_v1';
+const ACTIVE_KEY_ID = 'scout_active_key_id_v1';
+const STATE_KEY = 'scout_last_state_v2';
+const COOLDOWN_MS = 60000; // 60s before a quota-hit key is considered ready again
+
+let currentResultUrls = [];
+
+const statusPill = document.getElementById('statusPill');
+const statusText = document.getElementById('statusText');
+const searchBtn = document.getElementById('searchBtn');
+const searchBtnLabel = document.getElementById('searchBtnLabel');
+const exportBtn = document.getElementById('exportBtn');
+const resultsBody = document.getElementById('resultsBody');
+const resultsCount = document.getElementById('resultsCount');
+const errorBox = document.getElementById('errorBox');
+const summaryBox = document.getElementById('summaryBox');
+const loadingOverlay = document.getElementById('loadingOverlay');
+const loadingText = document.getElementById('loadingText');
+const loadingProgress = document.getElementById('loadingProgress');
+const savedList = document.getElementById('savedList');
+const savedStats = document.getElementById('savedStats');
+const savedFilter = document.getElementById('savedFilter');
+const savedToggle = document.getElementById('savedToggle');
+const savedContent = document.getElementById('savedContent');
+const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+const nicheInput = document.getElementById('niche');
+const platformSelect = document.getElementById('platform');
+const regionInput = document.getElementById('region');
+const keySelect = document.getElementById('keySelect');
+const keySelectedBadge = document.getElementById('keySelectedBadge');
+const removeKeyBtn = document.getElementById('removeKeyBtn');
+const newKeyInput = document.getElementById('newKeyInput');
+const addKeyBtn = document.getElementById('addKeyBtn');
+
+// ---------- DB helpers ----------
+function loadDb(){ try{ return JSON.parse(localStorage.getItem(DB_KEY) || '{}'); }catch(e){ return {}; } }
+function saveDb(db){ localStorage.setItem(DB_KEY, JSON.stringify(db)); }
+function loadState(){ try{ return JSON.parse(localStorage.getItem(STATE_KEY) || 'null'); }catch(e){ return null; } }
+function saveState(){
+  localStorage.setItem(STATE_KEY, JSON.stringify({
+    niche: nicheInput.value, platform: platformSelect.value, region: regionInput.value, resultUrls: currentResultUrls
+  }));
+}
+
+// ---------- API key pool ----------
+function loadKeys(){
+  try{ return JSON.parse(localStorage.getItem(KEYS_STORAGE) || '[]'); }catch(e){ return []; }
+}
+function saveKeys(keys){ localStorage.setItem(KEYS_STORAGE, JSON.stringify(keys)); }
+function maskKey(k){ return k.length > 10 ? `${k.slice(0,5)}…${k.slice(-4)}` : '••••'; }
+function getActiveKeyId(){ return localStorage.getItem(ACTIVE_KEY_ID); }
+function setActiveKeyId(id){ localStorage.setItem(ACTIVE_KEY_ID, id); }
+
+// migrate legacy single-key storage
+(function migrateOldKey(){
+  const old = localStorage.getItem(OLD_KEY_STORAGE);
+  const keys = loadKeys();
+  if(old && old.trim().length > 10 && !keys.some(k => k.key === old.trim())){
+    keys.push({ id: 'k_' + Date.now(), key: old.trim(), label: 'Key 1', exhaustedUntil: 0 });
+    saveKeys(keys);
+    localStorage.removeItem(OLD_KEY_STORAGE);
+  }
+})();
+
+function renderKeySelect(){
+  const keys = loadKeys();
+  keySelect.innerHTML = '';
+  if(keys.length === 0){
+    const opt = document.createElement('option');
+    opt.textContent = 'No keys added yet';
+    opt.value = '';
+    keySelect.appendChild(opt);
+    keySelectedBadge.textContent = '—';
+    keySelectedBadge.className = 'key-status-badge';
+    setStatus(false);
+    return;
+  }
+  let activeId = getActiveKeyId();
+  if(!keys.some(k => k.id === activeId)) activeId = keys[0].id;
+  setActiveKeyId(activeId);
+
+  keys.forEach((k, i) => {
+    const opt = document.createElement('option');
+    opt.value = k.id;
+    opt.textContent = `${k.label || 'Key ' + (i+1)} · ${maskKey(k.key)}`;
+    if(k.id === activeId) opt.selected = true;
+    keySelect.appendChild(opt);
+  });
+
+  updateKeyBadge();
+  setStatus(true);
+}
+function updateKeyBadge(){
+  const keys = loadKeys();
+  const k = keys.find(x => x.id === keySelect.value);
+  if(!k){ keySelectedBadge.textContent = '—'; keySelectedBadge.className = 'key-status-badge'; return; }
+  const cooling = k.exhaustedUntil && k.exhaustedUntil > Date.now();
+  if(cooling){
+    const secs = Math.ceil((k.exhaustedUntil - Date.now())/1000);
+    keySelectedBadge.textContent = `Cooling ${secs}s`;
+    keySelectedBadge.className = 'key-status-badge cooldown';
+  } else {
+    keySelectedBadge.textContent = 'Ready';
+    keySelectedBadge.className = 'key-status-badge ok';
+  }
+}
+keySelect.addEventListener('change', () => { setActiveKeyId(keySelect.value); updateKeyBadge(); });
+
+addKeyBtn.addEventListener('click', () => {
+  const val = newKeyInput.value.trim();
+  if(val.length < 10){ showError('That doesn\'t look like a valid API key.'); return; }
+  const keys = loadKeys();
+  if(keys.some(k => k.key === val)){ showError('That key is already added.'); newKeyInput.value=''; return; }
+  const id = 'k_' + Date.now();
+  keys.push({ id, key: val, label: `Key ${keys.length + 1}`, exhaustedUntil: 0 });
+  saveKeys(keys);
+  setActiveKeyId(id);
+  newKeyInput.value = '';
+  clearError();
+  renderKeySelect();
+});
+
+removeKeyBtn.addEventListener('click', () => {
+  const keys = loadKeys();
+  if(keys.length === 0) return;
+  const id = keySelect.value;
+  const remaining = keys.filter(k => k.id !== id);
+  saveKeys(remaining);
+  if(remaining.length) setActiveKeyId(remaining[0].id);
+  renderKeySelect();
+});
+
+function setStatus(ready){
+  statusPill.classList.toggle('ready', ready);
+  statusText.textContent = ready ? `${loadKeys().length} key${loadKeys().length===1?'':'s'} added` : 'No API key set';
+}
+
+function markKeyExhausted(id){
+  const keys = loadKeys();
+  const k = keys.find(x => x.id === id);
+  if(k){ k.exhaustedUntil = Date.now() + COOLDOWN_MS; saveKeys(keys); }
+  renderKeySelect();
+}
+function markKeyOk(id){
+  const keys = loadKeys();
+  const k = keys.find(x => x.id === id);
+  if(k && k.exhaustedUntil){ k.exhaustedUntil = 0; saveKeys(keys); }
+}
+
+// rotation order: start at active key, then remaining keys in list order,
+// preferring non-cooling keys first, but falling back to cooling ones if that's all there is
+function rotationOrder(){
+  const keys = loadKeys();
+  if(keys.length === 0) return [];
+  const activeId = getActiveKeyId();
+  const startIdx = Math.max(0, keys.findIndex(k => k.id === activeId));
+  const ordered = [...keys.slice(startIdx), ...keys.slice(0, startIdx)];
+  const ready = ordered.filter(k => !k.exhaustedUntil || k.exhaustedUntil <= Date.now());
+  const cooling = ordered.filter(k => k.exhaustedUntil && k.exhaustedUntil > Date.now());
+  return [...ready, ...cooling];
+}
+
+function isQuotaError(err){
+  const m = (err.message || '').toLowerCase();
+  return m.includes('429') || m.includes('quota') || m.includes('resource_exhausted') || m.includes('rate limit');
+}
+
+// ---------- Init ----------
+renderKeySelect();
+setInterval(updateKeyBadge, 1000);
+
+const priorState = loadState();
+if(priorState){
+  nicheInput.value = priorState.niche || '';
+  platformSelect.value = priorState.platform || platformSelect.value;
+  regionInput.value = priorState.region || 'United States';
+  if(Array.isArray(priorState.resultUrls) && priorState.resultUrls.length){
+    currentResultUrls = priorState.resultUrls;
+    renderResultsFromDb();
+  }
+}
+renderSavedList();
+
+savedToggle.addEventListener('click', () => {
+  savedToggle.classList.toggle('collapsed');
+  savedContent.style.display = savedContent.style.display === 'none' ? '' : 'none';
+});
+savedFilter.addEventListener('input', renderSavedList);
+
+clearHistoryBtn.addEventListener('click', () => {
+  if(confirm('Clear ALL saved influencers and history? This cannot be undone.')){
+    saveDb({});
+    currentResultUrls = [];
+    saveState();
+    renderResultsFromDb();
+    renderSavedList();
+  }
+});
+
+// ---------- Rendering ----------
+function reachTier(followers){
+  if(followers >= 50000) return {label:'Mid 50K–100K', cls:'micro-high'};
+  return {label:'Micro 10K–50K', cls:'micro-low'};
+}
+function platformDotClass(p){
+  const s = (p||'').toLowerCase();
+  if(s.includes('insta')) return 'instagram';
+  if(s.includes('tiktok')) return 'tiktok';
+  if(s.includes('youtube')) return 'youtube';
+  return '';
+}
+function escapeHtml(s){
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function renderResultsFromDb(){
+  const db = loadDb();
+  const list = currentResultUrls.map(u => db[u]).filter(Boolean);
+  resultsCount.textContent = list.length;
+  exportBtn.disabled = list.length === 0;
+
+  if(list.length === 0){
+    resultsBody.innerHTML = `<div class="empty-state">
+      <svg width="40" height="40" viewBox="0 0 40 40" fill="none"><circle cx="17" cy="17" r="11" stroke="#5C6472" stroke-width="2"/><path d="M25 25L34 34" stroke="#5C6472" stroke-width="2" stroke-linecap="round"/></svg>
+      <p>Set your niche, platform, and region above, then run a search. Results appear here before anything gets exported.</p>
+    </div>`;
+    return;
+  }
+
+  let rows = list.map((inf, i) => {
+    const tier = reachTier(inf.followers_numeric);
+    return `<tr class="${inf.checked ? 'checked' : ''}" data-url="${escapeHtml(inf.url)}">
+      <td class="check-toggle"><input type="checkbox" class="row-check" data-url="${escapeHtml(inf.url)}" ${inf.checked ? 'checked' : ''}></td>
+      <td class="row-num">${String(i+1).padStart(2,'0')}</td>
+      <td class="cell-name">${escapeHtml(inf.first_name || '—')}</td>
+      <td class="cell-email">${escapeHtml(inf.email || '—')}</td>
+      <td><span class="cell-platform"><span class="platform-dot ${platformDotClass(inf.platform)}"></span>${escapeHtml(inf.platform||'—')}</span></td>
+      <td>${escapeHtml(inf.region||'—')}</td>
+      <td>${escapeHtml(inf.followers||'—')}</td>
+      <td><span class="tier ${tier.cls}">${tier.label}</span></td>
+      <td><a class="profile-link" href="${escapeHtml(inf.url)}" target="_blank" rel="noopener">${escapeHtml(inf.url||'')}</a></td>
+    </tr>`;
+  }).join('');
+
+  resultsBody.innerHTML = `<table>
+    <thead><tr><th>✓</th><th></th><th>First name</th><th>Email</th><th>Platform</th><th>Region</th><th>Followers</th><th>Reach tier</th><th>Profile URL</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+
+  resultsBody.querySelectorAll('.row-check').forEach(cb => {
+    cb.addEventListener('change', () => toggleChecked(cb.dataset.url, cb.checked));
+  });
+}
+
+function toggleChecked(url, checked){
+  const db = loadDb();
+  const key = url.toLowerCase();
+  if(db[key]){ db[key].checked = checked; saveDb(db); }
+  renderResultsFromDb();
+  renderSavedList();
+}
+
+function renderSavedList(){
+  const db = loadDb();
+  const entries = Object.values(db).sort((a,b) => (b.foundDate||'').localeCompare(a.foundDate||''));
+  const filterText = (savedFilter.value || '').toLowerCase().trim();
+  const filtered = filterText
+    ? entries.filter(e => `${e.first_name} ${e.region} ${e.platform} ${e.url} ${e.email}`.toLowerCase().includes(filterText))
+    : entries;
+
+  const checkedCount = entries.filter(e => e.checked).length;
+  savedStats.textContent = `${entries.length} total · ${checkedCount} checked`;
+
+  if(filtered.length === 0){
+    savedList.innerHTML = `<div class="empty-state" style="padding:30px 10px;"><p>No saved influencers yet — run a search to start building your list.</p></div>`;
+    return;
+  }
+
+  let rows = filtered.map(inf => {
+    const tier = reachTier(inf.followers_numeric);
+    return `<tr class="${inf.checked ? 'checked' : ''}">
+      <td class="check-toggle"><input type="checkbox" class="saved-check" data-url="${escapeHtml(inf.url)}" ${inf.checked ? 'checked' : ''}></td>
+      <td class="cell-name">${escapeHtml(inf.first_name || '—')}</td>
+      <td class="cell-email">${escapeHtml(inf.email || '—')}</td>
+      <td><span class="cell-platform"><span class="platform-dot ${platformDotClass(inf.platform)}"></span>${escapeHtml(inf.platform||'—')}</span></td>
+      <td>${escapeHtml(inf.region||'—')}</td>
+      <td>${escapeHtml(inf.followers||'—')}</td>
+      <td><span class="tier ${tier.cls}">${tier.label}</span></td>
+      <td><a class="profile-link" href="${escapeHtml(inf.url)}" target="_blank" rel="noopener">${escapeHtml(inf.url||'')}</a></td>
+    </tr>`;
+  }).join('');
+
+  savedList.innerHTML = `<table>
+    <thead><tr><th>✓</th><th>First name</th><th>Email</th><th>Platform</th><th>Region</th><th>Followers</th><th>Reach tier</th><th>Profile URL</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>`;
+
+  savedList.querySelectorAll('.saved-check').forEach(cb => {
+    cb.addEventListener('change', () => toggleChecked(cb.dataset.url, cb.checked));
+  });
+}
+
+function showError(msg){ errorBox.innerHTML = `<div class="error-box">${msg}</div>`; }
+function clearError(){ errorBox.innerHTML = ''; }
+
+// ---------- Loading UI ----------
+const LOADING_MESSAGES = [
+  'Scanning profiles…', 'Checking bios for contact emails…', 'Cross-referencing follower counts…',
+  'Filtering by region and niche…', 'Verifying account activity…', 'Compiling matches…'
+];
+let loadingMsgTimer = null;
+function startLoadingMessages(){
+  let i = 0; loadingText.textContent = LOADING_MESSAGES[0];
+  loadingMsgTimer = setInterval(() => { i = (i+1) % LOADING_MESSAGES.length; loadingText.textContent = LOADING_MESSAGES[i]; }, 2200);
+}
+function stopLoadingMessages(){ clearInterval(loadingMsgTimer); }
+function setLoading(active){
+  loadingOverlay.classList.toggle('active', active);
+  resultsBody.style.display = active ? 'none' : '';
+  if(active) startLoadingMessages(); else stopLoadingMessages();
+}
+function setProgress(text){ loadingProgress.textContent = text; }
+
+// ---------- Single-request search with key rotation ----------
+async function fetchBatch(apiKey, niche, platform, region, excludedList, requestCount){
+  const model = 'gemini-2.5-flash';
+  const prompt = `You are a research assistant with live Google Search access. Find up to ${requestCount} REAL, currently active influencer accounts matching ALL of these criteria:
+
+- Platform(s): ${platform}
+- Niche/category: ${niche}
+- Region: based in or primarily targeting ${region}
+- Follower count: between 10,000 and 100,000 (inclusive) — do not include accounts outside this range
+- MUST have a public contact email visible in their bio, "Contact" link, or About/channel info. If you cannot find a visible email for an account, SKIP that account entirely — do not guess, invent, or construct an email address.
+- Must NOT be any of these already-found handles/URLs (skip these entirely): ${excludedList.length ? excludedList.join(', ') : '(none yet)'}
+
+Verify each profile actually exists via search before including it. Use the real profile URL you find, not a guessed one.
+
+Return ONLY a raw JSON array (no markdown fences, no commentary) of objects, each with exactly these fields:
+[
+  {
+    "url": "direct profile URL",
+    "region": "city/state or country as found",
+    "platform": "Instagram" | "TikTok" | "YouTube",
+    "followers": "human readable follower count as found, e.g. '42K'",
+    "followers_numeric": <integer estimate, between 10000 and 100000>,
+    "first_name": "first name only if publicly shown, otherwise empty string",
+    "email": "the public contact email exactly as found — required, never fabricated"
+  }
+]
+
+Do NOT include a views field. Do NOT include any account without a real, found public email. Do NOT include duplicates. Be thorough and try to reach the full requested count if genuinely possible.`;
+
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      tools: [{ google_search: {} }],
+      generationConfig: { temperature: 0.4 }
+    })
+  });
+
+  if(!res.ok){
+    const errText = await res.text();
+    throw new Error(`${res.status}: ${errText.slice(0,300)}`);
+  }
+  const data = await res.json();
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  const text = parts.map(p => p.text || '').join('\n');
+  const jsonStart = text.indexOf('[');
+  const jsonEnd = text.lastIndexOf(']');
+  if(jsonStart === -1 || jsonEnd === -1){
+    throw new Error('Could not find a JSON list in the response.');
+  }
+  return JSON.parse(text.slice(jsonStart, jsonEnd + 1));
+}
+
+async function searchWithRotation(niche, platform, region, excludedList, requestCount){
+  const order = rotationOrder();
+  if(order.length === 0) throw new Error('Add at least one Gemini API key first.');
+
+  let lastErr = null;
+  for(let i = 0; i < order.length; i++){
+    const k = order[i];
+    setProgress(`Requesting via ${k.label} (${i+1}/${order.length} keys available)…`);
+    try{
+      const result = await fetchBatch(k.key, niche, platform, region, excludedList, requestCount);
+      markKeyOk(k.id);
+      return result;
+    }catch(err){
+      if(isQuotaError(err)){
+        markKeyExhausted(k.id);
+        lastErr = err;
+        continue; // automatically rotate to next key, same single request
+      }
+      throw err; // non-quota error — don't rotate, surface immediately
+    }
+  }
+  throw new Error(`All ${order.length} key(s) hit their quota limit. Add another key or wait for cooldown.`);
+}
+
+async function runSearch(){
+  clearError();
+  summaryBox.innerHTML = '';
+  const niche = nicheInput.value.trim();
+  const platform = platformSelect.value;
+  const region = regionInput.value.trim() || 'United States';
+
+  if(loadKeys().length === 0){ showError('Add at least one Gemini API key first.'); return; }
+  if(!niche){ showError('Enter a niche to search for.'); return; }
+
+  const db = loadDb();
+  const globalExcluded = new Set(Object.keys(db));
+  const excludedList = [...globalExcluded].slice(-400);
+
+  searchBtn.disabled = true;
+  searchBtnLabel.innerHTML = '<span class="spinner"></span> Searching…';
+  setLoading(true);
+
+  try{
+    const raw = await searchWithRotation(niche, platform, region, excludedList, 50);
+
+    let skippedNoEmail = 0, skippedRange = 0, skippedDuplicate = 0, skippedNoUrl = 0;
+    const valid = [];
+    for(const inf of raw){
+      if(!inf.url){ skippedNoUrl++; continue; }
+      if(!inf.email || !inf.email.includes('@')){ skippedNoEmail++; continue; }
+      const key = inf.url.trim().toLowerCase();
+      if(globalExcluded.has(key)){ skippedDuplicate++; continue; }
+      const f = Number(inf.followers_numeric);
+      if(isNaN(f) || f < 10000 || f > 100000){ skippedRange++; continue; }
+      globalExcluded.add(key);
+      valid.push(inf);
+    }
+
+    const nowIso = new Date().toISOString();
+    valid.forEach(inf => {
+      const key = inf.url.trim().toLowerCase();
+      db[key] = {
+        url: inf.url.trim(), region: inf.region || '', platform: inf.platform || '',
+        followers: inf.followers || '', followers_numeric: Number(inf.followers_numeric) || 0,
+        first_name: inf.first_name || '', email: inf.email || '', checked: false, foundDate: nowIso
+      };
+    });
+    saveDb(db);
+
+    currentResultUrls = valid.map(inf => inf.url.trim().toLowerCase());
+    saveState();
+    renderResultsFromDb();
+    renderSavedList();
+
+    const requested = 50;
+    const shortfall = requested - valid.length;
+    summaryBox.innerHTML = `<div class="summary-box">
+      <div class="line"><span>Requested</span><b>${requested}</b></div>
+      <div class="line"><span>Returned by the model</span><b>${raw.length}</b></div>
+      <div class="line"><span>Passed validation (real email + 10K–100K + not a repeat)</span><b>${valid.length}</b></div>
+      ${skippedNoEmail ? `<div class="line"><span>Skipped — no public email found</span><b class="warn">${skippedNoEmail}</b></div>` : ''}
+      ${skippedRange ? `<div class="line"><span>Skipped — outside 10K–100K</span><b class="warn">${skippedRange}</b></div>` : ''}
+      ${skippedDuplicate ? `<div class="line"><span>Skipped — already in your saved list</span><b class="warn">${skippedDuplicate}</b></div>` : ''}
+      ${skippedNoUrl ? `<div class="line"><span>Skipped — missing profile URL</span><b class="warn">${skippedNoUrl}</b></div>` : ''}
+      ${shortfall > 0 ? `<div class="line"><span>Short of your target of 50 by</span><b class="warn">${shortfall}</b></div>` : ''}
+    </div>`;
+
+    if(valid.length === 0){
+      showError('No matches passed validation this search. Try a broader niche or region.');
+    }
+
+  }catch(err){
+    showError(`Search failed: ${escapeHtml(err.message)}`);
+  } finally {
+    setLoading(false);
+    searchBtn.disabled = false;
+    searchBtnLabel.textContent = 'Search for 50 influencers';
+    renderKeySelect();
+  }
+}
+
+searchBtn.addEventListener('click', runSearch);
+[nicheInput, platformSelect, regionInput].forEach(el => el.addEventListener('change', saveState));
+
+exportBtn.addEventListener('click', () => {
+  const db = loadDb();
+  const list = currentResultUrls.map(u => db[u]).filter(Boolean);
+  if(list.length === 0) return;
+
+  const rows = list.map(inf => {
+    const tier = reachTier(inf.followers_numeric);
+    return {
+      'First Name': inf.first_name || '', 'Email': inf.email || '', 'Platform': inf.platform || '',
+      'Region': inf.region || '', 'Followers': inf.followers || '', 'Reach Tier': tier.label, 'Profile URL': inf.url || ''
+    };
+  });
+
+  const ws = XLSX.utils.json_to_sheet(rows);
+  ws['!cols'] = [{wch:16},{wch:26},{wch:12},{wch:20},{wch:12},{wch:16},{wch:50}];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Influencers');
+  const dateStr = new Date().toISOString().slice(0,10);
+  XLSX.writeFile(wb, `influencers_${dateStr}.xlsx`);
+});
+</script>
+</body>
+</html>
